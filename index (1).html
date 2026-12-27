@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>원자핵 충돌 실험실</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1824;--panel:#132536;--line:#2b465e;--text:#e6f1f7;--sub:#9bb4c6;--p:#ff7a66;--n:#6fb4ff;--beam:#ffd36a}
+*{box-sizing:border-box}
+body{margin:0;padding:12px;background:var(--bg);color:var(--text);font:14px/1.5 "Pretendard","Malgun Gothic",sans-serif}
+h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 8px}
+.sub{color:var(--sub);font-size:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
+button{font:inherit;color:inherit;background:#1b354c;border:1px solid var(--line);border-radius:5px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--beam)}
+.slots{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
+.slot{flex:1;min-width:220px;padding:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.slot.on{border-color:var(--beam)}
+.slot button{padding:2px 10px;margin-right:4px}
+#table{display:grid;grid-template-columns:repeat(18,minmax(30px,1fr));gap:2px;overflow-x:auto}
+#table button{padding:0;height:31px;font-size:11px;line-height:1.1}
+#table button small{display:block;font-size:8px;color:var(--sub)}
+#table button.A{background:#8a3d33}#table button.B{background:#245a91}
+#table button.A.B{background:#6a4a78}
+main{display:grid;grid-template-columns:1fr 1.5fr 1.4fr;gap:10px;margin-top:10px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+input[type=range]{width:100%;accent-color:var(--beam)}
+#start{width:100%;padding:10px;margin-top:10px;background:var(--beam);color:#1c1600;font-weight:700}
+#start:disabled{opacity:.5}
+canvas{width:100%;background:#07111b;border-radius:6px}
+table{width:100%;border-collapse:collapse}
+td{border-bottom:1px solid var(--line);padding:4px;vertical-align:top}
+td:first-child{color:var(--sub);white-space:nowrap}
+.tag{display:inline-block;font-size:11px;border:1px solid;border-radius:4px;padding:0 5px;margin-right:4px}
+.fact{color:#7ee0b0}.model{color:var(--beam)}
+.proton{color:var(--p)}.neutron{color:var(--n)}
+dialog{max-width:520px;width:92%;color:var(--text);background:var(--panel);border:1px solid var(--beam);border-radius:10px;padding:18px}
+dialog::backdrop{background:#000a}
+dialog li{margin-bottom:6px}
+dialog button,#help{padding:6px 12px;margin:4px 4px 0 0}
+</style>
+</head>
+<body>
+<h1>원자핵 충돌 실험실</h1>
+<button id="help">📘 안내 보기</button>
+<div class="sub">⚠️ 단순화한 교육용 모형입니다. 실제 핵반응의 성공 여부를 예측하지 않으며, 초중원소의 실제 생성 확률은 화면의 값보다 훨씬 낮습니다.</div>
+
+<div class="slots" id="slots"></div>
+<div class="sub">위에서 핵 A 또는 B를 누른 뒤 주기율표에서 원소를 고르세요.</div>
+<div id="table"></div>
+
+<main>
+  <section class="panel">
+    <h2>충돌 조건</h2>
+    <div id="cond"></div>
+    <label for="energy">충돌 에너지(질량중심): <b id="eVal"></b> MeV</label>
+    <input type="range" id="energy" min="0" step="0.1">
+    <div class="sub" id="barrier"></div>
+    <button id="start">충돌 시작</button>
+  </section>
+  <section class="panel">
+    <h2>충돌 관찰</h2>
+    <canvas id="view" width="600" height="340"></canvas>
+    <div class="sub"><span class="proton">● 양성자</span> <span class="neutron">● 중성자</span> (개수는 실제 비율대로, 크기와 시간은 과장)</div>
+  </section>
+  <section class="panel" aria-live="polite">
+    <h2>생성 결과 분석</h2>
+    <div id="result" class="sub">조건을 정하고 충돌을 시작하세요.</div>
+  </section>
+</main>
+
+<dialog id="guide">
+  <h2>새 원소 만들기, 이렇게 해 보세요</h2>
+  <ol>
+    <li><b>핵 A·B 고르기:</b> "핵 A 선택"을 누르고 주기율표에서 원소를 고른 뒤, B도 고릅니다. 두 양성자 수의 합이 만들어질 원소의 번호입니다.</li>
+    <li><b>에너지 맞추기:</b> 슬라이더를 <b>쿨롱 장벽보다 약간(약 8%) 높게</b> 둡니다. 낮으면 튕겨 나가고, 너무 높으면 핵이 쪼개집니다.</li>
+    <li><b>충돌 시작:</b> 확률적으로 결정되므로 실패하면 다시 시도하세요. 실패 원인이 오른쪽에 표시됩니다.</li>
+  </ol>
+  <p><b>초중원소 도전:</b> 칼슘-48 + 플루토늄-244, 약 210 MeV (114번 플레로븀, 모형상 약 18%)</p>
+  <p class="sub">무거운 핵일수록 성공하기 어렵습니다. 이 수치는 교육용 모형의 값이며 실제 확률이 아닙니다.</p>
+  <button id="practice">쉬운 예제로 시작 (헬륨 + 탄소 → 산소)</button>
+  <button id="close">직접 해 보기</button>
+</dialog>
+
+<script>
+/* ===== 1. 실제 원소 정보 (기호, 이름, 대표 질량수) ===== */
+// 대표 질량수: 가장 흔한 동위원소, 또는 반감기가 긴 대표 동위원소
+const RAW = `H수소1 He헬륨4 Li리튬7 Be베릴륨9 B붕소11 C탄소12 N질소14 O산소16 F플루오린19 Ne네온20
+Na나트륨23 Mg마그네슘24 Al알루미늄27 Si규소28 P인31 S황32 Cl염소35 Ar아르곤40 K칼륨39 Ca칼슘40
+Sc스칸듐45 Ti타이타늄48 V바나듐51 Cr크로뮴52 Mn망가니즈55 Fe철56 Co코발트59 Ni니켈58 Cu구리63 Zn아연64
+Ga갈륨69 Ge저마늄74 As비소75 Se셀레늄80 Br브로민79 Kr크립톤84 Rb루비듐85 Sr스트론튬88 Y이트륨89 Zr지르코늄90
+Nb나이오븀93 Mo몰리브데넘98 Tc테크네튬97 Ru루테늄102 Rh로듐103 Pd팔라듐106 Ag은107 Cd카드뮴114 In인듐115 Sn주석120
+Sb안티모니121 Te텔루륨130 I아이오딘127 Xe제논132 Cs세슘133 Ba바륨138 La란타넘139 Ce세륨140 Pr프라세오디뮴141 Nd네오디뮴142
+Pm프로메튬145 Sm사마륨152 Eu유로퓸153 Gd가돌리늄158 Tb터븀159 Dy디스프로슘164 Ho홀뮴165 Er어븀166 Tm툴륨169 Yb이터븀174
+Lu루테튬175 Hf하프늄180 Ta탄탈럼181 W텅스텐184 Re레늄187 Os오스뮴192 Ir이리듐193 Pt백금195 Au금197 Hg수은202
+Tl탈륨205 Pb납208 Bi비스무트209 Po폴로늄209 At아스타틴210 Rn라돈222 Fr프랑슘223 Ra라듐226 Ac악티늄227 Th토륨232
+Pa프로트악티늄231 U우라늄238 Np넵투늄237 Pu플루토늄244 Am아메리슘243 Cm퀴륨247 Bk버클륨247 Cf캘리포늄251 Es아인슈타이늄252 Fm페르뮴257
+Md멘델레븀258 No노벨륨259 Lr로렌슘266 Rf러더포듐267 Db더브늄268 Sg시보귬269 Bh보륨270 Hs하슘269 Mt마이트너륨278 Ds다름슈타튬281
+Rg뢴트게늄282 Cn코페르니슘285 Nh니호늄286 Fl플레로븀289 Mc모스코븀290 Lv리버모륨293 Ts테네신294 Og오가네손294`;
+const EL = RAW.split(/\s+/).map((s,i)=>{
+  const [,sym,name,a] = s.match(/^([A-Za-z]+)(\D+)(\d+)$/);
+  return {z:i+1, sym, name, a:+a, n:+a-(i+1)};
+});
+
+// 주기율표 위치: 주기, 족, 화면상의 행과 열
+function position(z){
+  if(z>118) return {period:8, group: z<=120 ? z-118 : null};
+  const ends=[2,10,18,36,54,86,118];
+  const period=ends.findIndex(e=>z<=e)+1, i=z-(ends[period-2]||0);
+  let group;
+  if(period===1) group = z===1?1:18;
+  else if(period<4) group = i<=2?i:i+10;
+  else if(period<6) group = i;
+  else if(i<=2) group = i;
+  else if(i<=17) return {period, group:null, row:period+3, col:i};
+  else group = i-14;
+  return {period, group, row:period, col:group};
+}
+
+/* ===== 2. 시뮬레이션 모형 (수정은 여기에서) ===== */
+const stableN = z => z<=118 ? EL[z-1].n : Math.round(z*1.52);
+
+function model(a,b,E){
+  const Z=a.z+b.z, A=a.z+a.n+b.z+b.n;
+  // 쿨롱 장벽(근사): 두 핵의 양전하가 밀어내는 힘
+  const V=1.44*a.z*b.z/(1.2*(Math.cbrt(a.z+a.n)+Math.cbrt(b.z+b.n))+2);
+  // 증발 중성자 수: 남는 에너지가 클수록 많이 방출
+  let base = Z>=104 ? 3 : (Z<20 && A-Z>stableN(Z) ? 1 : 0);
+  const x=Math.min(A-Z, base+Math.floor(Math.max(0,E-V)/10));
+  const N=A-Z-x;
+  const width=Math.max(0.25*V,8), best=1.08*V;
+  const factors={
+    energy: E>=V ? Math.exp(-(((E-best)/width)**2)/2) : 0.9*Math.exp(-(V-E)/(0.03*V+0.1)),
+    charge: Math.exp(-Math.max(0,a.z*b.z-1000)/1200),
+    heavy:  Math.exp(-Math.max(0,Z-92)/25) * (Z>118?0.3:1),
+    balance:Math.exp(-((Math.abs(N-stableN(Z))/(4+Z/20))**2))
+  };
+  let P=0.95*Object.values(factors).reduce((s,v)=>s*v,1);
+  let block="";
+  if(Z>126) block="양성자가 너무 많아 이 모형의 범위(126번)를 넘었습니다.";
+  else if((Z>1&&N<1) || A-x===5 || (Z===4&&N===4)) block="만들어진 핵이 거의 즉시 쪼개집니다(질량수 5, 베릴륨-8, 중성자 없는 핵 등).";
+  if(block) P=0;
+  return {Z,N,A:A-x,x,V,P,factors,block};
+}
+
+function failReason(r,E){
+  if(r.block) return r.block;
+  if(E<r.V) return "에너지가 쿨롱 장벽보다 낮아 두 핵이 서로 밀려났습니다. 에너지를 높여 보세요.";
+  const worst=Object.keys(r.factors).sort((i,j)=>r.factors[i]-r.factors[j])[0];
+  if(r.factors[worst]>0.8) return "조건은 좋았지만 핵융합은 확률적인 현상이라 이번에는 실패했습니다. 다시 시도해 보세요.";
+  return {
+    energy:"에너지가 너무 높아 합쳐진 핵이 들떠서 쪼개졌습니다. 에너지를 낮춰 보세요.",
+    charge:"두 핵의 전하가 커서 완전히 합쳐지기 전에 다시 갈라졌습니다(준핵분열). 크기 차이가 큰 조합을 시도해 보세요.",
+    heavy:"핵이 너무 무거워 형성 직후 핵분열했습니다.",
+    balance:"양성자와 중성자의 비율이 불균형해 핵이 유지되지 못했습니다. 중성자 수를 조절해 보세요."
+  }[worst];
+}
+
+/* ===== 3. 원소 설명 ===== */
+function elementInfo(Z){
+  if(Z<=118) return EL[Z-1];
+  const root=["nil","un","bi","tri","quad","pent","hex","sept","oct","enn"];
+  const full=[...String(Z)].map(d=>root[d]).join("")+"ium";
+  const sym=[...String(Z)].map(d=>root[d][0]).join("");
+  return {z:Z, sym:sym[0].toUpperCase()+sym.slice(1), name:`${Z}번 원소 (${full})`};
+}
+
+function properties(Z){
+  if(Z>=104) return ["알 수 없음 (상온 상태 미확인)",
+    Z>118 ? "가설: 8주기 원소. 상대론적 효과 때문에 주기율표의 경향을 따르지 않을 수 있습니다."
+          : "예상·가설: 같은 족 원소와 비슷할 수 있으나, 상대론적 효과로 다를 수 있고 대부분 실험 확인이 부족합니다."];
+  const g=position(Z).group;
+  let kind,text;
+  if(g===null) [kind,text]= Z<=71 ? ["란타넘족","은백색 금속, 주로 +3 이온"] : ["악티늄족","무거운 방사성 금속, 여러 산화수"];
+  else if([5,14,32,33,51,52].includes(Z)) [kind,text]=["준금속","금속과 비금속의 중간 성질"];
+  else if([1,6,7,8,15,16,34].includes(Z)) [kind,text]=["비금속","전자를 공유해 화합물을 잘 형성"];
+  else if(g===18) [kind,text]=["비활성 기체","반응성이 매우 낮음"];
+  else if(g===17) [kind,text]=["할로젠","반응성이 크고 전자 1개를 얻기 쉬움"];
+  else if(g===1) [kind,text]=["알칼리 금속","무르고 물과 격렬히 반응"];
+  else if(g===2) [kind,text]=["알칼리 토금속","반응성 금속, 주로 +2 이온"];
+  else if(g<=12) [kind,text]=["전이 금속","전기·열 전도성이 좋고 대체로 단단함"];
+  else [kind,text]=["전이후 금속","비교적 무르고 녹는점이 낮은 편"];
+  const state=[1,2,7,8,9,10,17,18,36,54,86].includes(Z)?"기체":[35,80].includes(Z)?"액체":"고체";
+  return [Z>=99 ? "예상: 고체" : state, `${kind}: ${text}${Z>=99?" (시료가 극소량이라 일부는 예측)":""}`];
+}
+
+function stability(Z,N){
+  const diff=N-stableN(Z);
+  const decay = diff>0 ? "중성자 과잉 → β⁻ 붕괴" : "양성자 과잉 → β⁺ 붕괴·전자 포획";
+  if(Z>=104) return `<span class="tag fact">실제 원리</span>방사성, 매우 불안정<br><span class="tag model">예상</span>α 붕괴 또는 자발 핵분열 가능`;
+  if(Z>=83) return `<span class="tag fact">실제</span>방사성 (안정 동위원소가 없는 원소)${Z===83?", 비스무트-209는 반감기가 매우 긺":""}`;
+  if(Z===43||Z===61) return `<span class="tag fact">실제</span>방사성 (안정 동위원소가 없는 원소)`;
+  if(diff===0) return [49,52,75].includes(Z)
+    ? `<span class="tag fact">실제</span>반감기가 아주 긴 방사성 동위원소`
+    : `<span class="tag fact">실제</span>안정한 대표 동위원소`;
+  return `<span class="tag model">모형 추정</span>대표 동위원소와 중성자 ${Math.abs(diff)}개 차이. ${Math.abs(diff)<=2?"안정하거나 방사성일 수 있음":"방사성일 가능성 높음"} (${decay})`;
+}
+
+/* ===== 4. 화면 ===== */
+const $=id=>document.getElementById(id);
+const state={A:{z:20,n:28}, B:{z:94,n:150}, active:"A", busy:false}; // 시작 예: Ca-48 + Pu-244
+
+function render(){
+  $("slots").innerHTML=["A","B"].map(k=>{
+    const s=state[k], e=EL[s.z-1];
+    return `<div class="slot ${state.active===k?"on":""}">
+      <button data-slot="${k}">핵 ${k} 선택</button> <b>${e.name} ${e.sym}-${s.z+s.n}</b><br>
+      <span class="proton">양성자 ${s.z}</span>, <span class="neutron">중성자 ${s.n}</span>
+      <button data-k="${k}" data-d="-1" aria-label="핵 ${k} 중성자 줄이기">−</button><button data-k="${k}" data-d="1" aria-label="핵 ${k} 중성자 늘리기">+</button>
+      ${s.n!==e.n?'<div class="sub">대표 동위원소가 아닙니다. 실제 존재 여부는 확인이 필요합니다.</div>':""}</div>`;
+  }).join("");
+  document.querySelectorAll("#table button").forEach(btn=>{
+    btn.classList.toggle("A",+btn.dataset.z===state.A.z);
+    btn.classList.toggle("B",+btn.dataset.z===state.B.z);
+  });
+  const {A,B}=state, r=model(A,B,0);
+  $("cond").innerHTML=`<table>${["A","B"].map(k=>`<tr><td>핵 ${k}</td><td>${EL[state[k].z-1].sym}: 양성자 ${state[k].z}, 중성자 ${state[k].n}</td></tr>`).join("")}
+    <tr><td>합계</td><td>양성자 ${r.Z}, 중성자 ${A.n+B.n}</td></tr></table>`;
+  const slider=$("energy");
+  slider.max=Math.ceil(Math.max(20,r.V*2));
+  slider.value=(r.V*0.8).toFixed(1); // 장벽보다 조금 낮게 시작
+  updateEnergy();
+  draw(0);
+}
+
+function updateEnergy(){
+  const E=+$("energy").value, r=model(state.A,state.B,E);
+  $("eVal").textContent=E.toFixed(1);
+  $("barrier").innerHTML=`쿨롱 장벽(근사): ${r.V.toFixed(1)} MeV<br>모형상 생성 가능성: <b>${(r.P*100).toFixed(1)}%</b>`;
+}
+
+/* ===== 5. 애니메이션 ===== */
+const ctx=$("view").getContext("2d");
+function nucleus(cx,cy,z,n,shake=0){
+  const total=z+n, size=Math.min(7,55/Math.sqrt(total||1));
+  let made=0;
+  for(let i=0;i<total;i++){
+    // 양성자와 중성자를 고르게 섞기
+    const isP=Math.floor((i+1)*z/total)>made; if(isP) made++;
+    const d=size*1.05*Math.sqrt(i), t=i*2.4;
+    ctx.fillStyle=isP?"#ff7a66":"#6fb4ff";
+    ctx.beginPath();
+    ctx.arc(cx+d*Math.cos(t)+(Math.random()-.5)*shake, cy+d*Math.sin(t)+(Math.random()-.5)*shake, size,0,7);
+    ctx.fill();
+  }
+}
+function label(text){ctx.fillStyle="#e6f1f7";ctx.font="16px sans-serif";ctx.textAlign="center";ctx.fillText(text,300,320)}
+
+// t: 0~1 접근, 1~2 결합·진동, 2~3 결과
+function draw(t,r,ok,E){
+  ctx.clearRect(0,0,600,340);
+  const {A,B}=state;
+  if(!r || t<1){
+    const near = r && E<r.V ? 90 : 20;
+    const off=220-(220-near)*t*t;
+    nucleus(300-off,170,A.z,A.n); nucleus(300+off,170,B.z,B.n);
+    label(r?"두 원자핵이 접근 중":"충돌 대기");
+  } else if(E<r.V && !ok){
+    const off=90+130*Math.min(1,(t-1)/1.5);
+    nucleus(300-off,170,A.z,A.n); nucleus(300+off,170,B.z,B.n);
+    label("전기적 반발로 튕겨 남");
+  } else if(t<2){
+    nucleus(300,170,A.z+B.z,A.n+B.n,9);
+    label("복합핵 형성 (들뜬 상태)");
+  } else {
+    const k=t-2;
+    if(ok){
+      ctx.strokeStyle="#ffd36a"; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(300,170,90+Math.sin(k*9)*4,0,7); ctx.stroke();
+      nucleus(300,170,r.Z,r.N,1);
+      for(let i=0;i<r.x;i++){ // 증발하는 중성자
+        const a=i*2*Math.PI/r.x+0.5, d=60+k*250;
+        ctx.fillStyle="#6fb4ff"; ctx.beginPath(); ctx.arc(300+d*Math.cos(a),170+d*Math.sin(a),6,0,7); ctx.fill();
+      }
+      label(`생성 성공! 중성자 ${r.x}개 방출`);
+    } else {
+      const z=Math.floor((A.z+B.z)*.45), n=Math.floor((A.n+B.n)*.45);
+      nucleus(300-k*180,170-k*40,z,n);
+      nucleus(300+k*180,170+k*40,A.z+B.z-z,A.n+B.n-n);
+      label("생성 실패: 핵이 분리됨");
+    }
+  }
+}
+
+function start(){
+  const E=+$("energy").value, r=model(state.A,state.B,E), ok=Math.random()<r.P;
+  state.busy=true; $("start").disabled=true;
+  $("result").textContent="충돌 진행 중…";
+  const t0=performance.now();
+  (function frame(now){
+    const t=Math.max(0,Math.min(3,(now-t0)/1200));
+    draw(t,r,ok,E);
+    if(t<3) return requestAnimationFrame(frame);
+    state.busy=false; $("start").disabled=false;
+    showResult(r,ok,E);
+  })(t0);
+}
+
+function showResult(r,ok,E){
+  if(!ok){
+    $("result").innerHTML=`<h2>❌ 생성 실패</h2><p>${failReason(r,E)}</p><span class="tag model">모형 결과</span>가능성 ${(r.P*100).toFixed(1)}%`;
+    return;
+  }
+  const e=elementInfo(r.Z), pos=position(r.Z), [phys,chem]=properties(r.Z);
+  const rows=[
+    ["원소", `<b>${e.name} (${e.sym})</b><br>${r.Z<=118?'<span class="tag fact">실제 발견된 원소</span>':'<span class="tag model">가상(미발견) 원소</span>'}`],
+    ["원자번호", r.Z],
+    ["양성자 / 중성자", `${r.Z} / ${r.N}`],
+    ["질량수", `${r.Z} + ${r.N} = ${r.A}`],
+    ["주기율표", `${pos.period}주기, ${pos.group?pos.group+"족":r.Z>118?"족 미정":r.Z<=71?"란타넘족(f 구역)":"악티늄족(f 구역)"}${r.Z>118?" (가설)":""}`],
+    ["물리적 상태", phys],
+    ["화학적 특성", chem],
+    ["안정성", stability(r.Z,r.N)]
+  ];
+  $("result").innerHTML=`<table>${rows.map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>
+    <p class="sub">원소가 발견되었더라도 이 동위원소나 이 반응이 실험으로 확인되었다는 뜻은 아닙니다.</p>`;
+}
+
+/* ===== 6. 시작 설정 ===== */
+EL.forEach(e=>{
+  const pos=position(e.z), btn=document.createElement("button");
+  btn.style.gridRow=pos.row; btn.style.gridColumn=pos.col;
+  btn.dataset.z=e.z; btn.title=`${e.name}: 양성자 ${e.z}, 중성자 ${e.n}`;
+  btn.innerHTML=`<small>${e.z}</small>${e.sym}`;
+  btn.onclick=()=>{ if(state.busy) return; state[state.active]={z:e.z,n:e.n}; reset(); };
+  $("table").appendChild(btn);
+});
+function reset(){ $("result").textContent="조건을 정하고 충돌을 시작하세요."; render(); }
+$("slots").onclick=ev=>{
+  const d=ev.target.dataset;
+  if(state.busy) return;
+  if(d.slot){ state.active=d.slot; const E=$("energy").value; render(); $("energy").value=E; updateEnergy(); }
+  if(d.d){
+    const s=state[d.k], base=EL[s.z-1].n;
+    s.n=Math.max(0,Math.max(base-8,Math.min(base+8,s.n+ +d.d)));
+    reset();
+  }
+};
+$("energy").oninput=updateEnergy;
+$("start").onclick=start;
+render();
+
+/* ===== 7. 안내 가이드 ===== */
+$("help").onclick=()=>$("guide").showModal();
+$("close").onclick=()=>$("guide").close();
+$("practice").onclick=()=>{
+  $("guide").close();
+  if(state.busy) return;
+  state.A={z:2,n:2}; state.B={z:6,n:6}; state.active="A"; reset();
+  $("energy").value=2.8; updateEnergy();
+  $("result").textContent="예제가 준비됐습니다. '충돌 시작'을 눌러 보세요.";
+  $("start").focus();
+};
+$("guide").showModal();
+</script>
+</body>
+</html>
